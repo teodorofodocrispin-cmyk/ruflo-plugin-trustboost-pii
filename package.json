@@ -1,0 +1,22 @@
+{
+  "name": "@claude-flow/plugin-trustboost-pii",
+  "version": "1.0.0-alpha.1",
+  "description": "TrustBoost PII sanitization plugin for Ruflo — multilingual contextual PII detection and redaction",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke-trustboost-pii.mjs"
+  },
+  "dependencies": {
+    "zod": "^3.22.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.0",
+    "vitest": "^1.0.0"
+  },
+  "keywords": ["pii", "privacy", "sanitization", "mcp", "ruflo", "gdpr", "latam"],
+  "license": "MIT"
+}
