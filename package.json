@@ -1,22 +1,40 @@
 {
   "name": "@claude-flow/plugin-trustboost-pii",
   "version": "1.0.0-alpha.1",
-  "description": "TrustBoost PII sanitization plugin for Ruflo — multilingual contextual PII detection and redaction",
+  "description": "Multilingual contextual PII sanitization for Ruflo agent pipelines — EN, ES (LATAM), PT (BR), DE, JA",
   "type": "module",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
+  "main": "src/index.ts",
   "scripts": {
     "build": "tsc",
     "test": "vitest run",
-    "smoke": "node scripts/smoke-trustboost-pii.mjs"
+    "smoke": "node scripts/smoke-trustboost-pii.mjs",
+    "prepublishOnly": "npm run build && npm run smoke"
   },
   "dependencies": {
     "zod": "^3.22.0"
   },
   "devDependencies": {
     "typescript": "^5.3.0",
-    "vitest": "^1.0.0"
+    "vitest": "^1.0.0",
+    "@types/node": "^20.0.0"
   },
-  "keywords": ["pii", "privacy", "sanitization", "mcp", "ruflo", "gdpr", "latam"],
-  "license": "MIT"
+  "keywords": [
+    "pii",
+    "privacy",
+    "sanitization",
+    "mcp",
+    "ruflo",
+    "claude-flow",
+    "gdpr",
+    "latam",
+    "eu-ai-act"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/teodorofodocrispin-cmyk/ruflo-plugin-trustboost-pii"
+  },
+  "bugs": {
+    "url": "https://github.com/ruvnet/ruflo/issues/2033"
+  }
 }
