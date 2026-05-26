@@ -1,7 +1,7 @@
 {
   "name": "@claude-flow/plugin-trustboost-pii",
-  "version": "1.0.0-alpha.1",
-  "description": "Multilingual contextual PII sanitization for Ruflo agent pipelines — EN, ES (LATAM), PT (BR), DE, JA",
+  "version": "1.0.0-alpha.2",
+  "description": "Multilingual contextual PII sanitization for Ruflo agent pipelines \u2014 EN, ES (LATAM), PT (BR/PT), DE, JA, FR, IT, KO",
   "type": "mcp-plugin",
   "author": "teodorofodocrispin-cmyk",
   "license": "MIT",
@@ -16,7 +16,7 @@
     },
     {
       "name": "trustboost_scan",
-      "description": "Scan text for PII without rewriting. Returns detections only — useful for audit and risk assessment.",
+      "description": "Scan text for PII without rewriting. Returns detections only \u2014 useful for audit and risk assessment.",
       "endpoint": "https://api.trustboost.dev/mcp",
       "method": "POST"
     }
@@ -35,11 +35,47 @@
   },
   "security": {
     "fail_closed": true,
-    "description": "Returns CRITICAL risk category when API is unreachable — input never passes through unflagged"
+    "description": "Returns CRITICAL risk category when API is unreachable \u2014 input never passes through unflagged"
   },
-  "languages": ["EN", "ES-LATAM", "PT-BR", "DE", "JA"],
-  "pii_types": ["RFC", "CPF", "CNPJ", "CUIT", "RUT", "SSN", "IBAN", "MY_NUMBER", "email", "phone", "api_key", "password"],
-  "context_modes": ["general", "legal", "financial", "medical", "code"],
+  "languages": [
+    "EN",
+    "ES-LATAM",
+    "PT-BR",
+    "PT-PT",
+    "DE",
+    "JA",
+    "FR",
+    "IT",
+    "KO"
+  ],
+  "pii_types": [
+    "RFC",
+    "CPF",
+    "CNPJ",
+    "CUIT",
+    "RUT",
+    "CURP",
+    "SSN",
+    "IBAN",
+    "MY_NUMBER",
+    "NIR",
+    "SIRET",
+    "Codice_Fiscale",
+    "Partita_IVA",
+    "RRN",
+    "email",
+    "phone",
+    "api_key",
+    "password",
+    "credit_card"
+  ],
+  "context_modes": [
+    "general",
+    "legal",
+    "financial",
+    "medical",
+    "code"
+  ],
   "complementary": "@claude-flow/aidefence",
   "cite_issue": "https://github.com/ruvnet/ruflo/issues/2033"
 }
