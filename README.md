@@ -47,7 +47,7 @@ If the service is unreachable, answers with an HTTP error (including quota or pa
 
 Definitions: a positive is *detected* only if none of its secret strings remains in the sanitized output; a negative is a *false positive* if the output differs from the input at all. The baseline counts a text as detected if any regex flags it, which is more lenient.
 
-### Results (two runs, 2026-12-01 Bogotá / 2026-12-02 UTC, live service, corpus v1)
+### Results (three default-mode runs and one local-mode run, 2026-12-01 Bogotá / 2026-12-02 UTC, live service, corpus v1)
 
 Pasted as printed by the script. Corpus is synthetic and written by the plugin author (not blind), 10 items per cell: treat intervals, not point estimates, as the result.
 
@@ -79,6 +79,14 @@ Pasted as printed by the script. Corpus is synthetic and written by the plugin a
 
 Between run 1 and run 2: DE recall went from 9/10 to 10/10, and false positives from 3 to 2 (ES-AR 2 to 1). The regex baseline is deterministic and did not change.
 
+**Default mode, run 3** (same corpus, the script now itemizes failures): recall 59/60 = 98% (91–100%), false positives 2/60 = 3% (1–11%), ES-AR 1/10 and PT-BR 1/10. Same per-locale cells as run 2 except DE recall, which is 9/10.
+- The one positive that kept a secret: `[DE] Geburtsdatum 14.03.1985, Name Markus Fischer.` (it was also the miss in run 1; the output does not say whether the date or the name remained).
+- The two negatives that were changed (both deliberately identifier-shaped lookalikes):
+  - `[ES-AR] La factura A 0001-00012345 está vencida.` → `La factura A [REDACTED] está vencida.`
+  - `[PT-BR] Código de rastreio BR123456789 em trânsito.` → `Código de rastreio [REDACTED] em trânsito.`
+
+Across the three runs: recall 59, 60, 59 of 60; false positives 3, 2, 2 of 60.
+
 **Local mode** (`TRUSTBOOST_MODE=local`, no OpenAI)
 
 | Locale | Recall: TrustBoost | False positives: TrustBoost |
@@ -92,7 +100,8 @@ Between run 1 and run 2: DE recall went from 9/10 to 10/10, and false positives 
 | **All** | **25/60 = 42% (30–54%)** | **8/60 = 13% (7–24%)** |
 
 How this compares with the Ruflo targets (recall >= 0.95 and false-positive <= 0.05 on the LATAM/JP corpora):
-- Default mode: overall recall meets the target in both runs (98% and 100%) and the overall false-positive rate is at or below 5% (5% and 3%), but the 95% intervals are wide (false positives up to 14% in run 1). **Per-locale, the false-positive target is not met in either run**: with 10 negatives per locale a single false positive is already 10%, and ES-AR and PT-BR each had at least one in both runs. DE recall was 9/10 in run 1 and 10/10 in run 2. The false positives were not itemized in these two runs (the script now prints them), so their cause is unknown.
+- Default mode: overall recall meets the target in all three runs (98%, 100%, 98%) and the overall false-positive rate is at or below 5% (5%, 3%, 3%), but the 95% intervals are wide (false positives up to 14% in run 1). **Per-locale, the false-positive target is not met in any run**: with 10 negatives per locale a single false positive is already 10%, and ES-AR and PT-BR each had at least one every time. Where itemized (run 3), the false positives are identifier-shaped codes (an invoice number and a parcel tracking code) that the service redacts: the "lookalike" class the Ruflo maintainer asked to test. The service does not reliably tell such codes from personal identifiers, and this plugin does not change that.
+- Whether a redacted invoice number or tracking code is harmful depends on the pipeline: the text loses that value, but nothing private leaks. If your agent needs such codes, check the output before relying on it.
 - With 10 items per locale the 5% false-positive target cannot be tested meaningfully (it would need at least 40 negatives per locale to tolerate 2 errors). A larger corpus is the next step before any claim.
 - Local mode does **not** meet the targets and is not a substitute for the default mode. It is rules-based: it misses names outside Spanish, most addresses and many phone numbers by design, does not cover Mexican RFC, and rejects identifiers whose check digit is invalid. Five identifiers in this corpus have an invalid check digit (checked with `python-stdnum`: CPF 321.654.987-00, CUIT 20-12345678-9, CUIL 27-28901234-5, Japanese My Number 123456789012, CURP GARJ900215HDFRLN09), so part of its misses is an artifact of the synthetic data and real identifiers would score higher. That has not been re-measured.
 - Neither run says anything about real traffic, longer texts or other locales.
