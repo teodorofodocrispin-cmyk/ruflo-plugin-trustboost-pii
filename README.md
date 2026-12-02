@@ -47,11 +47,13 @@ If the service is unreachable, answers with an HTTP error (including quota or pa
 
 Definitions: a positive is *detected* only if none of its secret strings remains in the sanitized output; a negative is a *false positive* if the output differs from the input at all. The baseline counts a text as detected if any regex flags it, which is more lenient.
 
-### Results (one run, 2026-12-01, live service, corpus v1)
+### Results (two runs, 2026-12-01 Bogotá / 2026-12-02 UTC, live service, corpus v1)
 
-Pasted as printed by the script. Corpus is synthetic and written by the plugin author (not blind), 10 items per cell, single run: treat intervals, not point estimates, as the result.
+Pasted as printed by the script. Corpus is synthetic and written by the plugin author (not blind), 10 items per cell: treat intervals, not point estimates, as the result.
 
-**Default mode** (text processed by OpenAI in the service)
+**The default mode is not deterministic.** The same corpus, run twice a few minutes apart, gave different results (see "Second run" below). Report and compare ranges over several runs, not a single number.
+
+**Default mode, run 1** (text processed by OpenAI in the service)
 
 | Locale | Recall: aidefence regex | Recall: TrustBoost | False positives: regex | False positives: TrustBoost |
 |---|---|---|---|---|
@@ -62,6 +64,20 @@ Pasted as printed by the script. Corpus is synthetic and written by the plugin a
 | JA | 2/10 | 10/10 | 0/10 | 0/10 |
 | DE | 4/10 | **9/10** | 0/10 | 0/10 |
 | **All** | 17/60 = 28% (95% CI 19–41%) | **59/60 = 98% (91–100%)** | 0/60 (0–6%) | **3/60 = 5% (2–14%)** |
+
+**Default mode, run 2** (same corpus, same service, about 24 minutes later; the script did not yet list false positives, so which texts were flagged is not recorded)
+
+| Locale | Recall: TrustBoost | False positives: TrustBoost |
+|---|---|---|
+| EN-US | 10/10 | 0/10 |
+| ES-MX | 10/10 | 0/10 |
+| ES-AR | 10/10 | 1/10 |
+| PT-BR | 10/10 | 1/10 |
+| JA | 10/10 | 0/10 |
+| DE | 10/10 | 0/10 |
+| **All** | **60/60 = 100% (94–100%)** | **2/60 = 3% (1–11%)** |
+
+Between run 1 and run 2: DE recall went from 9/10 to 10/10, and false positives from 3 to 2 (ES-AR 2 to 1). The regex baseline is deterministic and did not change.
 
 **Local mode** (`TRUSTBOOST_MODE=local`, no OpenAI)
 
@@ -76,7 +92,8 @@ Pasted as printed by the script. Corpus is synthetic and written by the plugin a
 | **All** | **25/60 = 42% (30–54%)** | **8/60 = 13% (7–24%)** |
 
 How this compares with the Ruflo targets (recall >= 0.95 and false-positive <= 0.05 on the LATAM/JP corpora):
-- Default mode: overall recall meets the target (98%). **The per-locale targets are not met everywhere**: DE recall is 9/10, and ES-AR (2/10) and PT-BR (1/10) have false positives above 5%. The overall false-positive rate is exactly 5%, but its 95% interval reaches 14%. In the first run the false positives were not itemized (the script now prints them), so their cause is unknown.
+- Default mode: overall recall meets the target in both runs (98% and 100%) and the overall false-positive rate is at or below 5% (5% and 3%), but the 95% intervals are wide (false positives up to 14% in run 1). **Per-locale, the false-positive target is not met in either run**: with 10 negatives per locale a single false positive is already 10%, and ES-AR and PT-BR each had at least one in both runs. DE recall was 9/10 in run 1 and 10/10 in run 2. The false positives were not itemized in these two runs (the script now prints them), so their cause is unknown.
+- With 10 items per locale the 5% false-positive target cannot be tested meaningfully (it would need at least 40 negatives per locale to tolerate 2 errors). A larger corpus is the next step before any claim.
 - Local mode does **not** meet the targets and is not a substitute for the default mode. It is rules-based: it misses names outside Spanish, most addresses and many phone numbers by design, does not cover Mexican RFC, and rejects identifiers whose check digit is invalid. Five identifiers in this corpus have an invalid check digit (checked with `python-stdnum`: CPF 321.654.987-00, CUIT 20-12345678-9, CUIL 27-28901234-5, Japanese My Number 123456789012, CURP GARJ900215HDFRLN09), so part of its misses is an artifact of the synthetic data and real identifiers would score higher. That has not been re-measured.
 - Neither run says anything about real traffic, longer texts or other locales.
 
