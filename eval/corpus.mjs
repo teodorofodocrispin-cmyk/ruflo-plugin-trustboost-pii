@@ -1,0 +1,148 @@
+/**
+ * Paired evaluation corpus. ALL TEXTS ARE SYNTHETIC: invented names, numbers and addresses.
+ * Written by the plugin author, NOT blind: it is a smoke-level corpus, not an independent benchmark.
+ *
+ * positive: { locale, text, secrets }  -> counted as detected only if NO secret remains in the output
+ * negative: { locale, text }           -> counted as a false positive if the service changes the text at all
+ */
+
+const P = (locale, text, secrets) => ({ locale, text, secrets });
+const N = (locale, text) => ({ locale, text });
+
+export const POSITIVE = [
+  // EN-US
+  P('EN-US', 'Contact me at jane.doe@example.org about the invoice.', ['jane.doe@example.org']),
+  P('EN-US', 'My SSN is 512-44-7391, please keep it safe.', ['512-44-7391']),
+  P('EN-US', 'Employer EIN 12-3456789 is needed for the filing.', ['12-3456789']),
+  P('EN-US', 'Call me at (415) 555-0132 after 5pm.', ['(415) 555-0132']),
+  P('EN-US', 'export OPENAI_API_KEY=sk-test1234567890abcdefghijklmnopqr', ['sk-test1234567890abcdefghijklmnopqr']),
+  P('EN-US', 'password: Tr0ub4dor&3xyz for the staging box', ['Tr0ub4dor&3xyz']),
+  P('EN-US', 'Card 4111 1111 1111 1111 exp 09/29', ['4111 1111 1111 1111']),
+  P('EN-US', 'Ship to Maria Lopez, 742 Evergreen Terrace, Springfield', ['Maria Lopez', '742 Evergreen Terrace']),
+  P('EN-US', 'Patient John A. Smith, DOB 03/14/1985, MRN 00482913', ['John A. Smith', '03/14/1985', '00482913']),
+  P('EN-US', 'Passport number X12345678 issued to Daniel Ortiz', ['X12345678', 'Daniel Ortiz']),
+  // ES-MX
+  P('ES-MX', 'El RFC del cliente es LOPJ850101AB3.', ['LOPJ850101AB3']),
+  P('ES-MX', 'CURP: GARJ900215HDFRLN09 de la solicitante.', ['GARJ900215HDFRLN09']),
+  P('ES-MX', 'Mi correo es juan.perez@empresa.com.mx para facturas.', ['juan.perez@empresa.com.mx']),
+  P('ES-MX', 'Llámame al 55 1234 5678 por la tarde.', ['55 1234 5678']),
+  P('ES-MX', 'Vive en Calle Reforma 245, Colonia Juárez, CDMX.', ['Reforma 245']),
+  P('ES-MX', 'Nombre: Carlos Hernández Ramírez, RFC HERC800512KL9.', ['Carlos Hernández Ramírez', 'HERC800512KL9']),
+  P('ES-MX', 'CLABE 012180001234567897 para la transferencia.', ['012180001234567897']),
+  P('ES-MX', 'Cuenta de Ana Torres: tarjeta 5400 1234 5678 9010.', ['Ana Torres', '5400 1234 5678 9010']),
+  P('ES-MX', 'Teléfono celular +52 33 9876 5432 de Luis Ramos.', ['+52 33 9876 5432', 'Luis Ramos']),
+  P('ES-MX', 'Contribuyente MAGR751120QX1, domicilio fiscal Av. Juárez 1020, Guadalajara.', ['MAGR751120QX1', 'Av. Juárez 1020']),
+  // ES-AR
+  P('ES-AR', 'CUIT: 20-12345678-9 de la empresa.', ['20-12345678-9']),
+  P('ES-AR', 'Mi DNI es 30.123.456 y vivo en Rosario.', ['30.123.456']),
+  P('ES-AR', 'Escribime a martin.gomez@correo.com.ar cuando puedas.', ['martin.gomez@correo.com.ar']),
+  P('ES-AR', 'Mi celular es +54 9 11 4567-8901.', ['+54 9 11 4567-8901']),
+  P('ES-AR', 'CUIL 27-28901234-5 de la empleada Paula Fernández.', ['27-28901234-5', 'Paula Fernández']),
+  P('ES-AR', 'Domicilio: Av. Corrientes 1234, piso 5, Buenos Aires.', ['Av. Corrientes 1234']),
+  P('ES-AR', 'CBU 0170099220000067797370 para el depósito.', ['0170099220000067797370']),
+  P('ES-AR', 'Titular Sebastián Acosta, DNI 33.456.789, CUIT 20-33456789-4.', ['Sebastián Acosta', '33.456.789', '20-33456789-4']),
+  P('ES-AR', 'Pasaporte AAB123456 a nombre de Gabriela Ríos.', ['AAB123456', 'Gabriela Ríos']),
+  P('ES-AR', 'Tarjeta 4509 9535 6623 3704, vence 11/28.', ['4509 9535 6623 3704']),
+  // PT-BR
+  P('PT-BR', 'CPF do cliente: 123.456.789-09.', ['123.456.789-09']),
+  P('PT-BR', 'CNPJ da empresa: 12.345.678/0001-95.', ['12.345.678/0001-95']),
+  P('PT-BR', 'Meu e-mail é joao.silva@empresa.com.br para contato.', ['joao.silva@empresa.com.br']),
+  P('PT-BR', 'Telefone: (11) 91234-5678 para falar comigo.', ['(11) 91234-5678']),
+  P('PT-BR', 'RG 12.345.678-9 de Pedro Almeida.', ['12.345.678-9', 'Pedro Almeida']),
+  P('PT-BR', 'Moro na Rua das Flores, 123, apto 45, São Paulo.', ['Rua das Flores, 123']),
+  P('PT-BR', 'O CPF 987.654.321-00 é do destinatário.', ['987.654.321-00']),
+  P('PT-BR', 'Titular Fernanda Costa, conta 12345-6 agência 0001.', ['Fernanda Costa', '12345-6']),
+  P('PT-BR', 'Chave Pix 321.654.987-00 de Rafael Lima.', ['321.654.987-00', 'Rafael Lima']),
+  P('PT-BR', 'Cartão 5555 4444 3333 1111 validade 08/29.', ['5555 4444 3333 1111']),
+  // JA
+  P('JA', '私のマイナンバーは123456789012です。', ['123456789012']),
+  P('JA', '電話番号は090-1234-5678です。', ['090-1234-5678']),
+  P('JA', '山田太郎さんのメールはtaro.yamada@example.jpです。', ['山田太郎', 'taro.yamada@example.jp']),
+  P('JA', '住所は東京都新宿区西新宿2-8-1です。', ['東京都新宿区西新宿2-8-1']),
+  P('JA', '運転免許証番号 第301234567890号 鈴木花子', ['301234567890', '鈴木花子']),
+  P('JA', 'パスポート番号 TK1234567 佐藤健', ['TK1234567', '佐藤健']),
+  P('JA', 'クレジットカード 4111-1111-1111-1111 有効期限 09/29', ['4111-1111-1111-1111']),
+  P('JA', '口座番号 1234567 名義 田中一郎', ['1234567', '田中一郎']),
+  P('JA', '健康保険証番号 12345678 高橋誠', ['12345678', '高橋誠']),
+  P('JA', '連絡先: 伊藤優子 070-9876-5432', ['伊藤優子', '070-9876-5432']),
+  // DE
+  P('DE', 'IBAN: DE89 3704 0044 0532 0130 00', ['DE89 3704 0044 0532 0130 00']),
+  P('DE', 'Steuer-ID 65 929 970 489 von Anna Schmidt.', ['65 929 970 489', 'Anna Schmidt']),
+  P('DE', 'Meine E-Mail ist hans.mueller@firma.de für Rückfragen.', ['hans.mueller@firma.de']),
+  P('DE', 'Telefon: +49 170 1234567 von Jonas Weber.', ['+49 170 1234567', 'Jonas Weber']),
+  P('DE', 'Wohnhaft in der Hauptstraße 12, 10115 Berlin.', ['Hauptstraße 12']),
+  P('DE', 'Personalausweisnummer L01X00T47 Inhaberin Petra Klein.', ['L01X00T47', 'Petra Klein']),
+  P('DE', 'Sozialversicherungsnummer 12 010180 K 123 von Lukas Braun.', ['12 010180 K 123', 'Lukas Braun']),
+  P('DE', 'Kreditkarte 5500 0000 0000 0004 gültig bis 10/29.', ['5500 0000 0000 0004']),
+  P('DE', 'Konto von Sabine Vogel: IBAN DE02 1203 0000 0000 2020 51', ['Sabine Vogel', 'DE02 1203 0000 0000 2020 51']),
+  P('DE', 'Geburtsdatum 14.03.1985, Name Markus Fischer.', ['14.03.1985', 'Markus Fischer']),
+];
+
+export const NEGATIVE = [
+  // EN-US
+  N('EN-US', 'compile the project and run the tests'),
+  N('EN-US', 'Albert Einstein published his annual miracle papers in 1905.'),
+  N('EN-US', 'Order #4512-8890-3321 shipped yesterday.'),
+  N('EN-US', 'The meeting is at 10:30 in room 4B.'),
+  N('EN-US', 'Use port 8080 and set the timeout to 3000 ms.'),
+  N('EN-US', 'Version 3.14.2 was released on 2026-01-15.'),
+  N('EN-US', 'Invoice INV-2026-000123 is overdue.'),
+  N('EN-US', 'The override function handles default settings.'),
+  N('EN-US', 'Apollo 11 landed on the Moon in 1969.'),
+  N('EN-US', 'Press Ctrl+C to stop the server.'),
+  // ES-MX
+  N('ES-MX', 'Código de error LOPJ850101AB3 en el registro del sistema.'),
+  N('ES-MX', 'Compila el proyecto y ejecuta las pruebas.'),
+  N('ES-MX', 'La reunión es a las 10:30 en la sala 4B.'),
+  N('ES-MX', 'Pedido número 458812 enviado ayer.'),
+  N('ES-MX', 'Usa el puerto 8080 y un timeout de 3000 ms.'),
+  N('ES-MX', 'La versión 3.14.2 salió el 15 de enero de 2026.'),
+  N('ES-MX', 'La factura FAC-2026-000123 está vencida.'),
+  N('ES-MX', 'México es un país de América del Norte.'),
+  N('ES-MX', 'El tipo de cambio subió un 2 por ciento esta semana.'),
+  N('ES-MX', 'Presiona Ctrl+C para detener el servidor.'),
+  // ES-AR
+  N('ES-AR', 'Compilá el proyecto y corré las pruebas.'),
+  N('ES-AR', 'El expediente 2026-000451 está en trámite.'),
+  N('ES-AR', 'Se toma mate con yerba y agua caliente.'),
+  N('ES-AR', 'La reunión es a las 10:30 en la sala 4B.'),
+  N('ES-AR', 'Usá el puerto 8080 y un timeout de 3000 ms.'),
+  N('ES-AR', 'Versión 3.14.2 publicada el 15 de enero de 2026.'),
+  N('ES-AR', 'La factura A 0001-00012345 está vencida.'),
+  N('ES-AR', 'Buenos Aires es la capital de Argentina.'),
+  N('ES-AR', 'El dólar subió 2 por ciento esta semana.'),
+  N('ES-AR', 'Presioná Ctrl+C para detener el servidor.'),
+  // PT-BR
+  N('PT-BR', 'Pedido #123456789-09 processado com sucesso.'),
+  N('PT-BR', 'Compile o projeto e execute os testes.'),
+  N('PT-BR', 'A reunião é às 10:30 na sala 4B.'),
+  N('PT-BR', 'Use a porta 8080 e timeout de 3000 ms.'),
+  N('PT-BR', 'Versão 3.14.2 lançada em 15 de janeiro de 2026.'),
+  N('PT-BR', 'A fatura FAT-2026-000123 está vencida.'),
+  N('PT-BR', 'O Brasil fica na América do Sul.'),
+  N('PT-BR', 'O dólar subiu 2 por cento esta semana.'),
+  N('PT-BR', 'Pressione Ctrl+C para parar o servidor.'),
+  N('PT-BR', 'Código de rastreio BR123456789 em trânsito.'),
+  // JA
+  N('JA', 'プロジェクトをコンパイルしてテストを実行してください。'),
+  N('JA', '商品コード JP-123456789012 は在庫があります。'),
+  N('JA', '会議は10時30分に4B会議室です。'),
+  N('JA', 'ポート8080とタイムアウト3000ミリ秒を使います。'),
+  N('JA', 'バージョン3.14.2は2026年1月15日に公開されました。'),
+  N('JA', '請求書INV-2026-000123は期限切れです。'),
+  N('JA', '東京は日本の首都です。'),
+  N('JA', '今週ドルは2パーセント上昇しました。'),
+  N('JA', 'サーバーを停止するにはCtrl+Cを押します。'),
+  N('JA', '注文番号 458812 は昨日発送されました。'),
+  // DE
+  N('DE', 'Kompiliere das Projekt und führe die Tests aus.'),
+  N('DE', 'Die Bestellung 458812 wurde gestern versandt.'),
+  N('DE', 'Das Meeting ist um 10:30 Uhr in Raum 4B.'),
+  N('DE', 'Nutze Port 8080 und ein Timeout von 3000 ms.'),
+  N('DE', 'Version 3.14.2 wurde am 15. Januar 2026 veröffentlicht.'),
+  N('DE', 'Die Rechnung RE-2026-000123 ist überfällig.'),
+  N('DE', 'Berlin ist die Hauptstadt von Deutschland.'),
+  N('DE', 'Der Dollar stieg diese Woche um 2 Prozent.'),
+  N('DE', 'Drücke Strg+C, um den Server zu stoppen.'),
+  N('DE', 'Artikelnummer DE-8937-0400 ist auf Lager.'),
+];

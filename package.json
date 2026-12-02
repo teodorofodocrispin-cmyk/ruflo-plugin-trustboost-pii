@@ -1,14 +1,30 @@
 {
   "name": "@claude-flow/plugin-trustboost-pii",
-  "version": "1.0.0-alpha.1",
-  "description": "Multilingual contextual PII sanitization for Ruflo agent pipelines — EN, ES (LATAM), PT (BR), DE, JA",
+  "version": "1.0.0-alpha.3",
+  "description": "Contextual PII sanitization for Ruflo agent pipelines (calls a TrustBoost service)",
   "type": "module",
-  "main": "src/index.ts",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "plugin.json",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsc",
     "test": "vitest run",
     "smoke": "node scripts/smoke-trustboost-pii.mjs",
-    "prepublishOnly": "npm run build && npm run smoke"
+    "eval": "node scripts/eval-contrastive.mjs",
+    "prepublishOnly": "npm run build && npm test && npm run smoke"
   },
   "dependencies": {
     "zod": "^3.22.0"
@@ -25,9 +41,7 @@
     "mcp",
     "ruflo",
     "claude-flow",
-    "gdpr",
-    "latam",
-    "eu-ai-act"
+    "latam"
   ],
   "license": "MIT",
   "repository": {

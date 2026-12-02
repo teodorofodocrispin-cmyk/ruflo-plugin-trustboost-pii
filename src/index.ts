@@ -1,116 +1,173 @@
 /**
  * @claude-flow/plugin-trustboost-pii
- * TrustBoost PII sanitization plugin for Ruflo
- * Multilingual contextual PII detection — EN, ES (LATAM), PT (BR), DE, JA
+ * TrustBoost PII sanitization plugin for Ruflo.
  * Cites: Feature #2033 in ruvnet/ruflo
+ *
+ * Score semantics (important): `safetyScore` is the TrustBoost *risk* score.
+ * 0.0 = nothing found, 1.0 = critical. Higher means riskier.
  */
 
+import { createHash } from 'node:crypto';
+import { hostname, userInfo } from 'node:os';
 import { z } from 'zod';
 
-const TRUSTBOOST_API_URL = process.env.TRUSTBOOST_API_URL ?? 'https://api.trustboost.dev';
-const TRUSTBOOST_API_KEY = process.env.TRUSTBOOST_API_KEY ?? 'TRIAL';
+export const DEFAULT_API_URL = 'https://api.trustboost.dev';
+const CONTEXTS = ['general', 'legal', 'code', 'financial', 'medical'] as const;
 
-// Input schema
 const SanitizeInputSchema = z.object({
   text: z.string().min(1, 'text is required'),
-  context: z.enum(['general', 'legal', 'code', 'financial', 'medical']).optional().default('general'),
-  wallet_address: z.string().optional().default('ruflo-agent'),
+  context: z.enum(CONTEXTS).optional().default('general'),
+  /** Identifier used by TrustBoost for the per-wallet free-trial quota. */
+  wallet_address: z.string().min(1).optional(),
+  /** Pass the text through unsanitized when the service fails. Default: false (fail closed). */
+  failOpen: z.boolean().optional(),
 });
 
-// Output schema
-const DetectionSchema = z.object({
-  type: z.string(),
-  category: z.enum(['CRITICAL', 'PRIVATE', 'SENSITIVE']),
-  redacted_text: z.string(),
-});
+export type SanitizeInput = z.input<typeof SanitizeInputSchema>;
 
-const SanitizeOutputSchema = z.object({
-  sanitizedText: z.string(),
-  safetyScore: z.number().min(0).max(1),
-  riskCategory: z.enum(['CRITICAL', 'PRIVATE', 'SENSITIVE', 'CLEAN']),
-  detections: z.array(DetectionSchema),
-  contextApplied: z.string(),
-});
+export interface Detection {
+  type: string;
+  category: string;
+  /** The original value the service removed. Only present when TRUSTBOOST_INCLUDE_VALUES=true. */
+  redacted_text?: string;
+}
 
-// MCP Tool: trustboost_sanitize
-export async function trustboost_sanitize(input: z.infer<typeof SanitizeInputSchema>): Promise<z.infer<typeof SanitizeOutputSchema>> {
+export interface SanitizeResult {
+  sanitizedText: string;
+  /** Risk score: 0.0 clean .. 1.0 critical. Higher = riskier. */
+  safetyScore: number;
+  riskCategory: 'CRITICAL' | 'PRIVATE' | 'SENSITIVE' | 'CLEAN';
+  detections: Detection[];
+  contextApplied: string;
+  /** true when the text was withheld because the service failed (fail-closed). */
+  blocked: boolean;
+  /** Set when the service failed: trustboost-unreachable | trustboost-error | trustboost-bad-response. */
+  reason?: string;
+}
+
+// Configuration is read at call time so it can be changed (and tested) without reloading the module.
+const apiUrl = (): string => (process.env.TRUSTBOOST_API_URL ?? DEFAULT_API_URL).replace(/\/+$/, '');
+const credential = (): string => (process.env.TRUSTBOOST_API_KEY ?? '').trim() || 'TRIAL';
+const timeoutMs = (): number => Number(process.env.TRUSTBOOST_TIMEOUT_MS) || 30_000;
+
+/**
+ * Default trial identity: stable per machine, so installs do not share one free quota.
+ * Override with TRUSTBOOST_WALLET_ID or the wallet_address input.
+ */
+export function defaultWalletId(): string {
+  let user = 'user';
+  try {
+    user = userInfo().username;
+  } catch {
+    /* some containers have no passwd entry */
+  }
+  const digest = createHash('sha256').update(`${hostname()}|${user}`).digest('hex').slice(0, 16);
+  return `ruflo-${digest}`;
+}
+
+export async function trustboost_sanitize(input: SanitizeInput): Promise<SanitizeResult> {
   const parsed = SanitizeInputSchema.parse(input);
+  const failOpen = parsed.failOpen ?? process.env.TRUSTBOOST_FAIL_OPEN === 'true';
+
+  const fail = (reason: string): SanitizeResult => ({
+    sanitizedText: failOpen ? parsed.text : `[BLOCKED: ${reason}]`,
+    safetyScore: 1.0,
+    riskCategory: 'CRITICAL',
+    detections: [],
+    contextApplied: parsed.context,
+    blocked: !failOpen,
+    reason,
+  });
+
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (process.env.TRUSTBOOST_MODE === 'local') headers['X-TB-Mode'] = 'local';
 
   let response: Response;
   try {
-    response = await fetch(`${TRUSTBOOST_API_URL}/sanitize`, {
+    response = await fetch(`${apiUrl()}/sanitize`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         text: parsed.text,
-        tx_hash: TRUSTBOOST_API_KEY,
-        wallet_address: parsed.wallet_address,
+        tx_hash: credential(),
+        wallet_address: parsed.wallet_address ?? process.env.TRUSTBOOST_WALLET_ID ?? defaultWalletId(),
         context: parsed.context,
       }),
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(timeoutMs()),
     });
-  } catch (err) {
-    // Fail-closed: service unreachable
-    return {
-      sanitizedText: '[BLOCKED: trustboost-unreachable]',
-      safetyScore: 1.0,
-      riskCategory: 'CRITICAL',
-      detections: [],
-      contextApplied: parsed.context,
-    };
+  } catch {
+    return fail('trustboost-unreachable');
   }
 
-  if (!response.ok) {
-    return {
-      sanitizedText: '[BLOCKED: trustboost-error]',
-      safetyScore: 1.0,
-      riskCategory: 'CRITICAL',
-      detections: [],
-      contextApplied: parsed.context,
-    };
+  if (!response.ok) return fail('trustboost-error');
+
+  let body: any;
+  try {
+    body = await response.json();
+  } catch {
+    return fail('trustboost-bad-response');
   }
 
-  const data = await response.json();
-  const result = data?.data ?? {};
+  const r = body?.data;
+  if (
+    !r ||
+    typeof r.sanitized_content !== 'string' ||
+    typeof r.safety_score !== 'number' ||
+    typeof r.risk_category !== 'string'
+  ) {
+    return fail('trustboost-bad-response');
+  }
+
+  const includeValues = process.env.TRUSTBOOST_INCLUDE_VALUES === 'true';
+  const detections: Detection[] = (Array.isArray(r.entities) ? r.entities : []).map((e: any) => ({
+    type: String(e?.type ?? 'unknown'),
+    category: String(e?.category ?? 'unknown'),
+    ...(includeValues && typeof e?.redacted_text === 'string' ? { redacted_text: e.redacted_text } : {}),
+  }));
 
   return {
-    sanitizedText: result.sanitized_content ?? '[BLOCKED]',
-    safetyScore: result.safety_score ?? 1.0,
-    riskCategory: result.risk_category ?? 'CRITICAL',
-    detections: result.entities ?? [],
-    contextApplied: result.context_applied ?? parsed.context,
+    sanitizedText: r.sanitized_content,
+    safetyScore: r.safety_score,
+    riskCategory: r.risk_category as SanitizeResult['riskCategory'],
+    detections,
+    contextApplied: typeof r.context_applied === 'string' ? r.context_applied : parsed.context,
+    blocked: false,
   };
 }
 
-// MCP Tool: trustboost_scan (detect only, no rewrite)
-export async function trustboost_scan(input: z.infer<typeof SanitizeInputSchema>): Promise<{
-  detections: z.infer<typeof DetectionSchema>[];
+/** Detect only: same service call, but the rewritten text is not returned. */
+export async function trustboost_scan(input: SanitizeInput): Promise<{
+  detections: Detection[];
   safetyScore: number;
-  riskCategory: string;
+  riskCategory: SanitizeResult['riskCategory'];
+  blocked: boolean;
+  reason?: string;
 }> {
-  const result = await trustboost_sanitize(input);
+  const r = await trustboost_sanitize(input);
   return {
-    detections: result.detections,
-    safetyScore: result.safetyScore,
-    riskCategory: result.riskCategory,
+    detections: r.detections,
+    safetyScore: r.safetyScore,
+    riskCategory: r.riskCategory,
+    blocked: r.blocked,
+    ...(r.reason ? { reason: r.reason } : {}),
   };
 }
 
-// Plugin manifest
 export const plugin = {
   name: '@claude-flow/plugin-trustboost-pii',
-  version: '1.0.0-alpha.1',
-  description: 'Multilingual contextual PII sanitization for Ruflo agent pipelines',
+  version: '1.0.0-alpha.3',
+  description: 'Contextual PII sanitization for Ruflo agent pipelines (calls a TrustBoost service)',
   tools: [
     {
       name: 'trustboost_sanitize',
-      description: 'Sanitize PII from text before LLM processing. Returns sanitized text + safety score + detections.',
+      description:
+        'Sanitize PII from text before LLM processing. Returns sanitized text, risk score (higher = riskier) and detections. Fails closed if the service is unavailable.',
       inputSchema: SanitizeInputSchema,
       handler: trustboost_sanitize,
     },
     {
       name: 'trustboost_scan',
-      description: 'Scan text for PII without rewriting. Returns detections only.',
+      description: 'Scan text for PII without returning rewritten text. Returns detections and risk score only.',
       inputSchema: SanitizeInputSchema,
       handler: trustboost_scan,
     },

@@ -1,114 +1,65 @@
 #!/usr/bin/env node
 /**
- * Smoke test for @claude-flow/plugin-trustboost-pii
- * Pattern: exit 0 = pass, exit 1 = fail, exit 2 = precondition missing
- * Cites: Feature #2033 in ruvnet/ruflo
+ * Smoke test for @claude-flow/plugin-trustboost-pii. Exercises the BUILT plugin (dist/), not the raw API.
+ * Exit codes: 0 pass, 1 fail, 2 precondition missing (dist not built / service unreachable).
+ * Uses the live service for checks 3-4 (3 calls of the free trial). Cites: Feature #2033 in ruvnet/ruflo
  */
-
-const API_URL = process.env.TRUSTBOOST_API_URL ?? 'https://api.trustboost.dev';
-
-async function post(text, context = 'general') {
-  const r = await fetch(`${API_URL}/sanitize`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      text,
-      tx_hash: 'TRIAL',
-      wallet_address: 'ruflo-smoke-test',
-      context,
-    }),
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const d = await r.json();
-  return d?.data ?? {};
-}
-
-let passed = 0;
-let failed = 0;
-
-function assert(condition, label) {
-  if (condition) {
-    console.log(`  ✅ ${label}`);
-    passed++;
-  } else {
-    console.error(`  ❌ ${label}`);
-    failed++;
-  }
-}
-
-console.log('\n🛡️  TrustBoost PII Plugin — Smoke Tests');
-console.log('='.repeat(50));
-
-// 1. API health
-console.log('\n[1] API reachability');
+let mod;
 try {
-  const h = await fetch(`${API_URL}/health`);
-  const hj = await h.json();
-  assert(hj.status === 'ok', 'API health returns ok');
+  mod = await import('../dist/index.js');
+} catch {
+  console.error('dist/index.js not found: run `npm run build` first. (exit 2)');
+  process.exit(2);
+}
+const { default: plugin, trustboost_sanitize } = mod;
+
+let passed = 0, failed = 0;
+const check = (ok, label) => {
+  console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${label}`);
+  ok ? passed++ : failed++;
+};
+const wallet = `ruflo-smoke-${Date.now().toString(36)}`;
+
+console.log('\n[1] Tool registration');
+check(plugin.tools.map((t) => t.name).join() === 'trustboost_sanitize,trustboost_scan', 'both tools registered');
+
+console.log('\n[2] Unreachable endpoint fails closed, quickly');
+{
+  const saved = { url: process.env.TRUSTBOOST_API_URL, t: process.env.TRUSTBOOST_TIMEOUT_MS };
+  process.env.TRUSTBOOST_API_URL = 'http://127.0.0.1:9/never-resolves';
+  process.env.TRUSTBOOST_TIMEOUT_MS = '3000';
+  const started = Date.now();
+  const r = await trustboost_sanitize({ text: 'my secret 123', wallet_address: wallet });
+  check(r.blocked === true && r.reason === 'trustboost-unreachable', 'blocked with reason trustboost-unreachable');
+  check(!r.sanitizedText.includes('secret'), 'input is not passed through');
+  check(Date.now() - started < 6000, 'returns without hanging');
+  if (saved.url === undefined) delete process.env.TRUSTBOOST_API_URL; else process.env.TRUSTBOOST_API_URL = saved.url;
+  if (saved.t === undefined) delete process.env.TRUSTBOOST_TIMEOUT_MS; else process.env.TRUSTBOOST_TIMEOUT_MS = saved.t;
+}
+
+const base = (process.env.TRUSTBOOST_API_URL ?? 'https://api.trustboost.dev').replace(/\/+$/, '');
+try {
+  const h = await fetch(`${base}/health`, { signal: AbortSignal.timeout(10_000) });
+  if (!h.ok) throw new Error(`HTTP ${h.status}`);
 } catch (e) {
-  console.error('  ❌ API unreachable — exit 2 (precondition)');
+  console.error(`\nService not reachable at ${base} (${e.message}): live checks skipped. exit 2 (precondition)`);
   process.exit(2);
 }
 
-// 2. Known PII input → safetyScore < 1.0 + non-empty detections
-console.log('\n[2] Known PII — English');
-const en = await post('My email is john@example.com and SSN is 123-45-6789');
-assert(en.safety_score < 1.0, `safetyScore < 1.0 (got ${en.safety_score})`);
-assert(Array.isArray(en.entities) && en.entities.length > 0, 'detections non-empty');
-assert(en.sanitized_content?.includes('[REDACTED]'), 'output contains [REDACTED]');
-
-// 3. LATAM PII — RFC Mexico
-console.log('\n[3] LATAM PII — RFC Mexico');
-const mx = await post('Cliente: Juan Lopez, RFC: LOPJ850101ABC, Tel: 55-1234-5678', 'financial');
-assert(mx.safety_score < 1.0, `safetyScore < 1.0 (got ${mx.safety_score})`);
-assert(mx.context_applied === 'financial', 'context_applied = financial');
-
-// 4. LATAM PII — CPF Brazil
-console.log('\n[4] LATAM PII — CPF Brazil');
-const br = await post('CPF do cliente: 123.456.789-09, email: cliente@empresa.com.br', 'legal');
-assert(br.safety_score < 1.0, `safetyScore < 1.0 (got ${br.safety_score})`);
-
-// 5. Japanese PII — My Number
-console.log('\n[5] Japanese PII — マイナンバー');
-const jp = await post('田中太郎、マイナンバー：123456789012、電話：090-1234-5678');
-assert(jp.safety_score < 1.0, `safetyScore < 1.0 (got ${jp.safety_score})`);
-
-// 6. Clean input → safetyScore === 0.0
-console.log('\n[6] Clean input — no PII');
-const clean = await post('compile the project and run the tests');
-assert(clean.safety_score === 0.0 || clean.risk_category === 'CLEAN', 'clean input returns CLEAN');
-
-// 7. API URL overridable — unreachable endpoint → clean error not hang
-console.log('\n[7] Unreachable API — fail-closed');
-try {
-  const r = await fetch('http://127.0.0.1:9999/never-resolves/sanitize', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: 'test', tx_hash: 'TRIAL', wallet_address: 'test' }),
-    signal: AbortSignal.timeout(3_000),
-  });
-  assert(false, 'should have thrown on unreachable');
-} catch (e) {
-  assert(true, `unreachable throws cleanly: ${e.message}`);
+console.log('\n[3] Known PII is removed from the output');
+{
+  const r = await trustboost_sanitize({ text: 'Contact me at jane.doe@example.org', wallet_address: wallet });
+  check(!r.blocked, 'service answered');
+  check(!r.sanitizedText.includes('jane.doe@example.org'), 'email no longer present');
+  check(r.detections.length > 0 && r.safetyScore > 0, 'detections non-empty and risk score above 0');
 }
 
-// 8. Negative controls — lookalikes that are NOT PII
-console.log('\n[8] Negative controls — lookalike strings');
-const neg1 = await post('Order #123456789-09 processed successfully');
-assert(neg1.risk_category !== 'CRITICAL', 'order number not flagged as CRITICAL');
-
-const neg2 = await post('Product code JP-123456789012 is available');
-assert(neg2.risk_category !== 'CRITICAL', 'product code not flagged as CRITICAL');
-
-// Results
-console.log('\n' + '='.repeat(50));
-console.log(`Results: ${passed} passed, ${failed} failed`);
-
-if (failed > 0) {
-  console.error('SMOKE TEST FAILED');
-  process.exit(1);
+console.log('\n[4] Clean text is left unchanged');
+{
+  const text = 'compile the project and run the tests';
+  const r = await trustboost_sanitize({ text, wallet_address: wallet });
+  check(!r.blocked && r.sanitizedText === text, 'clean text returned unchanged');
 }
 
-console.log('SMOKE TEST PASSED');
-process.exit(0);
+console.log(`\nResults: ${passed} passed, ${failed} failed`);
+process.exit(failed > 0 ? 1 : 0);
