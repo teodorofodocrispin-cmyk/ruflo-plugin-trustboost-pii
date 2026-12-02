@@ -68,6 +68,7 @@ for (const locale of locales) {
   const neg = NEGATIVE.filter((n) => n.locale === locale);
   let tbDetected = 0, rxDetected = 0, tbFp = 0, rxFp = 0;
   const missed = [];
+  const falsePositives = [];
   for (const p of pos) {
     const r = await call(locale, p.text);
     if (!r.blocked && p.secrets.every((s) => !r.sanitizedText.includes(s))) tbDetected++;
@@ -76,10 +77,13 @@ for (const locale of locales) {
   }
   for (const n of neg) {
     const r = await call(locale, n.text);
-    if (!r.blocked && r.sanitizedText !== n.text) tbFp++;
+    if (!r.blocked && r.sanitizedText !== n.text) {
+      tbFp++;
+      falsePositives.push(`${n.text}  ->  ${r.sanitizedText}`);
+    }
     if (baselineFlags(n.text)) rxFp++;
   }
-  rows.push({ locale, nPos: pos.length, nNeg: neg.length, tbDetected, rxDetected, tbFp, rxFp, missed });
+  rows.push({ locale, nPos: pos.length, nNeg: neg.length, tbDetected, rxDetected, tbFp, rxFp, missed, falsePositives });
   console.error(`done ${locale}`);
 }
 
@@ -100,6 +104,8 @@ for (const r of [...rows, total]) {
 }
 const missed = rows.flatMap((r) => r.missed.map((t) => `- [${r.locale}] ${t}`));
 if (missed.length) console.log(`\nPositives where a secret remained in the output (${missed.length}):\n${missed.join('\n')}`);
+const fps = rows.flatMap((r) => r.falsePositives.map((t) => `- [${r.locale}] ${t}`));
+if (fps.length) console.log(`\nNegatives that the service changed (${fps.length}) — input  ->  output:\n${fps.join('\n')}`);
 
 writeFileSync(new URL(`../eval/results-${mode}.json`, import.meta.url), JSON.stringify({ mode, date: new Date().toISOString(), rows, total }, null, 2));
 
