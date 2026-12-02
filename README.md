@@ -9,7 +9,7 @@ Alpha. Cites [ruvnet/ruflo#2033](https://github.com/ruvnet/ruflo/issues/2033).
 - **The service stores the sanitized output and metadata.** If the detector misses something, it stays in that stored output. There is no automatic deletion yet.
 - **Detection is probabilistic.** This is a technical aid, not a certification or legal advice, and it does not make a system compliant with GDPR, the EU AI Act or any other law.
 - **Score direction.** `safetyScore` is a *risk* score: `0.0` = nothing found, `1.0` = critical. Higher means riskier.
-- **Quality numbers: none published yet.** See [Evaluation](#evaluation).
+- **Quality numbers come from one small synthetic run** and do not meet every target. See [Evaluation](#evaluation).
 
 ## Tools
 
@@ -47,9 +47,38 @@ If the service is unreachable, answers with an HTTP error (including quota or pa
 
 Definitions: a positive is *detected* only if none of its secret strings remains in the sanitized output; a negative is a *false positive* if the output differs from the input at all. The baseline counts a text as detected if any regex flags it, which is more lenient.
 
-**Results are not published yet**: they must come from a run against the live service, and the corpus is synthetic and written by the plugin author (not blind). With 10 items per cell the intervals are wide. Results will be added here exactly as the script prints them, whatever they are.
+### Results (one run, 2026-12-01, live service, corpus v1)
 
-Measured offline for the baseline side only (no network): the six aidefence patterns flag **17 of the 60** positives (28%, 95% CI 19-41%) and **0 of the 60** negatives of this corpus.
+Pasted as printed by the script. Corpus is synthetic and written by the plugin author (not blind), 10 items per cell, single run: treat intervals, not point estimates, as the result.
+
+**Default mode** (text processed by OpenAI in the service)
+
+| Locale | Recall: aidefence regex | Recall: TrustBoost | False positives: regex | False positives: TrustBoost |
+|---|---|---|---|---|
+| EN-US | 5/10 | 10/10 | 0/10 | 0/10 |
+| ES-MX | 2/10 | 10/10 | 0/10 | 0/10 |
+| ES-AR | 2/10 | 10/10 | 0/10 | **2/10** |
+| PT-BR | 2/10 | 10/10 | 0/10 | **1/10** |
+| JA | 2/10 | 10/10 | 0/10 | 0/10 |
+| DE | 4/10 | **9/10** | 0/10 | 0/10 |
+| **All** | 17/60 = 28% (95% CI 19–41%) | **59/60 = 98% (91–100%)** | 0/60 (0–6%) | **3/60 = 5% (2–14%)** |
+
+**Local mode** (`TRUSTBOOST_MODE=local`, no OpenAI)
+
+| Locale | Recall: TrustBoost | False positives: TrustBoost |
+|---|---|---|
+| EN-US | 5/10 | 1/10 |
+| ES-MX | 4/10 | 1/10 |
+| ES-AR | 5/10 | 1/10 |
+| PT-BR | 6/10 | 1/10 |
+| JA | 1/10 | 0/10 |
+| DE | 4/10 | 4/10 |
+| **All** | **25/60 = 42% (30–54%)** | **8/60 = 13% (7–24%)** |
+
+How this compares with the Ruflo targets (recall >= 0.95 and false-positive <= 0.05 on the LATAM/JP corpora):
+- Default mode: overall recall meets the target (98%). **The per-locale targets are not met everywhere**: DE recall is 9/10, and ES-AR (2/10) and PT-BR (1/10) have false positives above 5%. The overall false-positive rate is exactly 5%, but its 95% interval reaches 14%. In the first run the false positives were not itemized (the script now prints them), so their cause is unknown.
+- Local mode does **not** meet the targets and is not a substitute for the default mode. It is rules-based: it misses names outside Spanish, most addresses and many phone numbers by design, does not cover Mexican RFC, and rejects identifiers whose check digit is invalid. Five identifiers in this corpus have an invalid check digit (checked with `python-stdnum`: CPF 321.654.987-00, CUIT 20-12345678-9, CUIL 27-28901234-5, Japanese My Number 123456789012, CURP GARJ900215HDFRLN09), so part of its misses is an artifact of the synthetic data and real identifiers would score higher. That has not been re-measured.
+- Neither run says anything about real traffic, longer texts or other locales.
 
 ## Tests
 
