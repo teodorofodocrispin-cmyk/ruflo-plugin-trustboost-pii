@@ -1,7 +1,7 @@
 {
   "name": "@claude-flow/plugin-trustboost-pii",
-  "version": "1.0.0-alpha.2",
-  "description": "Multilingual contextual PII sanitization for Ruflo agent pipelines \u2014 EN, ES (LATAM), PT (BR/PT), DE, JA, FR, IT, KO",
+  "version": "1.0.0-alpha.3",
+  "description": "Contextual PII sanitization for Ruflo agent pipelines (calls a TrustBoost service)",
   "type": "mcp-plugin",
   "author": "teodorofodocrispin-cmyk",
   "license": "MIT",
@@ -10,72 +10,63 @@
   "tools": [
     {
       "name": "trustboost_sanitize",
-      "description": "Sanitize PII from text before LLM processing. Returns sanitized text, safety score, risk category, and detected entities.",
-      "endpoint": "https://api.trustboost.dev/mcp",
+      "description": "Sanitize PII from text before LLM processing. Returns sanitized text, risk score (0 clean .. 1 critical; higher = riskier), risk category and detections. Fails closed if the service is unavailable.",
+      "endpoint": "https://api.trustboost.dev/sanitize",
       "method": "POST"
     },
     {
       "name": "trustboost_scan",
-      "description": "Scan text for PII without rewriting. Returns detections only \u2014 useful for audit and risk assessment.",
-      "endpoint": "https://api.trustboost.dev/mcp",
+      "description": "Scan text for PII without returning rewritten text. Returns detections and risk score only.",
+      "endpoint": "https://api.trustboost.dev/sanitize",
       "method": "POST"
     }
   ],
   "config": {
     "TRUSTBOOST_API_URL": {
-      "description": "TrustBoost API endpoint",
+      "description": "Service endpoint. Point it at your own deployment to self-host.",
       "default": "https://api.trustboost.dev",
       "required": false
     },
     "TRUSTBOOST_API_KEY": {
-      "description": "API key or TRIAL for 50 free sanitizations",
+      "description": "Payment credential sent as tx_hash: TRIAL (free trial, 50 calls per wallet id) or a paid transaction hash. Not a secret API key.",
       "default": "TRIAL",
+      "required": false
+    },
+    "TRUSTBOOST_WALLET_ID": {
+      "description": "Identifier for the per-wallet free-trial quota. Default: derived from this machine, so installs do not share one quota.",
+      "required": false
+    },
+    "TRUSTBOOST_FAIL_OPEN": {
+      "description": "Set to 'true' to pass text through unsanitized when the service fails. Default: fail closed.",
+      "default": "false",
+      "required": false
+    },
+    "TRUSTBOOST_MODE": {
+      "description": "Set to 'local' to ask the service for its rules-only mode, which does not send the text to OpenAI (coarser detection).",
+      "required": false
+    },
+    "TRUSTBOOST_INCLUDE_VALUES": {
+      "description": "Set to 'true' to include the original detected values in detections[]. Default: omitted, so detections can be forwarded safely.",
+      "default": "false",
+      "required": false
+    },
+    "TRUSTBOOST_TIMEOUT_MS": {
+      "description": "Request timeout in milliseconds.",
+      "default": "30000",
       "required": false
     }
   },
   "security": {
     "fail_closed": true,
-    "description": "Returns CRITICAL risk category when API is unreachable \u2014 input never passes through unflagged"
+    "description": "When the service is unreachable, returns an error, or answers with an unexpected body, the text is withheld (blocked: true). Pass-through requires explicit failOpen."
   },
-  "languages": [
-    "EN",
-    "ES-LATAM",
-    "PT-BR",
-    "PT-PT",
-    "DE",
-    "JA",
-    "FR",
-    "IT",
-    "KO"
-  ],
-  "pii_types": [
-    "RFC",
-    "CPF",
-    "CNPJ",
-    "CUIT",
-    "RUT",
-    "CURP",
-    "SSN",
-    "IBAN",
-    "MY_NUMBER",
-    "NIR",
-    "SIRET",
-    "Codice_Fiscale",
-    "Partita_IVA",
-    "RRN",
-    "email",
-    "phone",
-    "api_key",
-    "password",
-    "credit_card"
-  ],
-  "context_modes": [
-    "general",
-    "legal",
-    "financial",
-    "medical",
-    "code"
-  ],
+  "data_handling": {
+    "text_sent_to": "the configured TrustBoost endpoint (default api.trustboost.dev); in the service's default mode it is processed by OpenAI (GPT-4o-mini)",
+    "local_mode": "TRUSTBOOST_MODE=local avoids OpenAI; coarser detection",
+    "stored_by_service": "the sanitized output and metadata (may contain PII the detector missed); raw text is not stored by the service"
+  },
+  "locales_in_eval_corpus": ["EN-US", "ES-MX", "ES-AR", "PT-BR", "JA", "DE"],
+  "context_modes": ["general", "legal", "financial", "medical", "code"],
   "complementary": "@claude-flow/aidefence",
   "cite_issue": "https://github.com/ruvnet/ruflo/issues/2033"
 }
